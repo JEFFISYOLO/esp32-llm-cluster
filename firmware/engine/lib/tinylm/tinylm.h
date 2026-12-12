@@ -1,4 +1,6 @@
-// Minimal int8 inference engine for llama2.c-style models (see python/export.py).
+// Minimal int8 inference engine for llama2.c-style models (see python/export.py and
+// python/hf_export.py). A model file may hold only some layers, and may leave out the
+// embedding table, so that each board of a pipeline stores only its own part.
 // Portable C++: uses ESP32-S3 vector instructions on the board, plain C elsewhere.
 #pragma once
 #include <stddef.h>
@@ -62,6 +64,11 @@ public:
     float* hidden() { return x; }                   // config().dim values
     // Raw bytes of a token (not null-terminated).
     const char* piece(int token, int* length) const;
+    // Layers [stored_first(), stored_last()) are present in the file; the embedding table
+    // (used to look tokens up and to score the output) may be absent.
+    int stored_first() const { return first_stored; }
+    int stored_last() const { return last_stored; }
+    bool has_embedding() const { return embedding_stored; }
     const Config& config() const { return cfg; }
 
 private:
@@ -81,6 +88,9 @@ private:
     Pool pool = {nullptr, nullptr, nullptr};
     void* owned[2 + MAX_LAYERS * 7 + 1];
     int owned_count = 0, kv_first = 0, kv_last = 0;
+    int first_stored = 0, last_stored = 0;
+    bool embedding_stored = true;
+    double rope_theta = 10000.0;
     size_t copied = 0, used = 0;
     int8_t* xq;
     float xq_scale;

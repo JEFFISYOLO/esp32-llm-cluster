@@ -1,0 +1,3 @@
+case 0: 34 steps, same top token 34/34, mean logit diff 0.0002, max 0.0056, first step with diff > 1e-3: 23, time 28 s
+case 1: 77 steps, same top token 75/77, mean logit diff 0.0465, max 0.2529, first step with diff > 1e-3: 32, time 65 s
+TOTAL: 109/111 (98.20%), mean logit diff 0.0323

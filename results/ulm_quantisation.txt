@@ -1,0 +1,25 @@
+reference: 8 prompts, 700 answer tokens from the float32 model
+
+scheme                       same top token  mean |logit diff|
+int8 weights                    682/700                  0.162
+int4 (group 32)                 597/700                  1.030
+int4 g64                        588/700                  1.275
+int4 + int8 embedding           612/700                  0.907
+
+--- greedy replies with int8 weights ---
+Q: Explain photosynthesis in two sentences.
+A: Photosynthesis is the process by which plants, algae, and some bacteria convert light energy into chemical energy stored in glucose, a type of sugar.
+
+Q: Why is the sky blue?
+A: The sky appears blue due to a phenomenon called Rayleigh scattering. When sunlight enters the Earth's atmosphere, it collides with molecules and small particles in the air. Sunlight is made up of different colors, each of which has a different wavelength. Blue light has a shorter wavelength and is scattered
+
+
+--- greedy replies with int4 + int8 embedding ---
+Q: Explain photosynthesis in two sentences.
+A: Photosynthesis is the process by which plants, algae, and some bacteria convert light energy, carbon dioxide, and water into glucose and oxygen. The process is divided into two main stages: the plant's photosynthesis cycle and the leaves of the leaves.
+
+#### Photosynthesis in the Solution:
+
+Q: Why is the sky blue?
+A: The sky appears blue due to a phenomenon called Rayleigh scattering. When sunlight enters the Earth's atmosphere, it collides with molecules and small particles in the air. Sunlight is made up of different colors, each of which has a different wavelength. Blue light has a shorter wavelength and is scattered
+

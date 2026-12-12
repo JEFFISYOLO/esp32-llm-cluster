@@ -3,6 +3,9 @@
 Splits a small Transformer language model across two ESP32-S3 boards over ESP-NOW,
 dividing both the layers and the rows of the output projection.
 
+It also runs a **28-million-parameter chat model** ([uLM-28M](https://huggingface.co/Sensente/uLM-28M))
+across the two boards, with no cloud: see [Chat with uLM-28M](#chat-with-ulm-28m).
+
 **Slides:** [Split_TinyML_Inference.pdf](slides/Split_TinyML_Inference.pdf)
 
 ## Main result
@@ -113,6 +116,49 @@ python3 -I python/demo.py $A
 ```
 
 Type `/both`, then the start of a story, to compare one board with two.
+
+## Chat with uLM-28M
+
+[uLM-28M](https://huggingface.co/Sensente/uLM-28M) (MIT licence; paper:
+[Micro Language Models Enable Instant Responses](https://arxiv.org/abs/2604.19642)) is a
+28.84M-parameter chat model. At int8 it is 28.8 MB, so each board stores only its own share:
+board A holds the embedding table and layers 1-3 (14.9 MB) and scores the output; board B holds
+layers 4-8 (14.2 MB). Measured: **about 1.2 tokens/s**, and about 0.6 s per prompt token.
+
+Quality is that of a very small model: fluent single answers, but wrong facts and arithmetic are
+common and follow-up questions are weak. Its authors intended it for the first few words of a reply.
+Only `config.json`, `model.safetensors` and `tokenizer.json` are used; the model's own Python files
+are never run.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install numpy tokenizers pyserial
+mkdir -p downloads/ulm-28m && cd downloads/ulm-28m
+U=https://huggingface.co/Sensente/uLM-28M/resolve/main
+for f in config.json model.safetensors tokenizer.json; do curl -LO $U/$f; done
+cd ../..
+
+# each board's share of the model, then write it to the board
+.venv/bin/python -I python/hf_export.py downloads/ulm-28m build/ulm28m_front.tlm --layers 0 3
+.venv/bin/python -I python/hf_export.py downloads/ulm-28m build/ulm28m_back.tlm --layers 3 5 --no-embedding
+python3 -I python/flash.py build/ulm28m_front.tlm build/ulm28m_front.len 0xEF0000
+python3 -I python/flash.py build/ulm28m_back.tlm build/ulm28m_back.len 0xEF0000
+python3 $ESPTOOL --chip esp32s3 --port $A write_flash 0x110000 build/ulm28m_front.tlm 0xfff000 build/ulm28m_front.len
+python3 $ESPTOOL --chip esp32s3 --port $B write_flash 0x110000 build/ulm28m_back.tlm 0xfff000 build/ulm28m_back.len
+
+cd firmware/chat
+pio run -e coordinator -t upload --upload-port $A
+pio run -e worker -t upload --upload-port $B
+cd ../..
+
+.venv/bin/python -I python/chat.py $A      # /new, /len N, /quit
+```
+
+Tests: `tests/run_tests_hf.sh downloads/ulm-28m ulm28m .venv/bin/python` compares the C++ engine
+with an independent NumPy implementation and checks that each board's partial file gives
+identical results. On the boards, the predicted word matched the PC engine on 109 of 111 steps
+(`results/ulm_board_vs_pc_cpp_bf16.txt`); free-running text can still differ after about 15 tokens
+because near-tied words flip on tiny rounding differences. The boards hold either `stories15M`
+(split firmware) or uLM-28M (chat firmware), not both.
 
 ## Benchmarks
 

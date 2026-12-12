@@ -99,6 +99,8 @@ bool Engine::configure(const Pool& new_pool, int first, int last, int head_first
                        bool copy_weights, KvFormat kv_format) {
     if (first < 0 || last < first || last > cfg.layers || head_first < 0 ||
         head_last < head_first || head_last > cfg.vocab) return false;
+    if (last > first && (first < first_stored || last > last_stored)) return false;
+    if (head_last > head_first && !embedding_stored) return false;
     if (pool.release) release_all();
     pool = new_pool;
     const int kv = cfg.kv_heads * (cfg.dim / cfg.heads);
@@ -223,6 +225,11 @@ struct Reader {
         m.data = (const int8_t*)take((size_t)rows * m.stride);
         return m;
     }
+    // A matrix that is not stored in this file.
+    Matrix absent(int rows, int cols) {
+        Matrix m = {rows, cols, (cols + BLOCK - 1) / BLOCK * BLOCK, nullptr, nullptr, 0, 0, nullptr};
+        return m;
+    }
 };
 }  // namespace
 
@@ -242,9 +249,29 @@ bool Engine::load(const uint8_t* blob, size_t size, Alloc alloc, ParallelFor par
     final_norm = (const float*)r.take(d * sizeof(float));
     att_norm = (const float*)r.take(cfg.layers * d * sizeof(float));
     ffn_norm = (const float*)r.take(cfg.layers * d * sizeof(float));
-    emb = r.matrix(cfg.vocab, d);
+    // Header words 9..12 are zero in older files, which mean: base 10000, every layer
+    // stored, embedding stored.
+    float theta_bits;
+    memcpy(&theta_bits, &header[9], sizeof(theta_bits));
+    rope_theta = header[9] ? (double)theta_bits : 10000.0;
+    first_stored = (int)header[10];
+    last_stored = first_stored + (header[11] ? (int)header[11] : cfg.layers - first_stored);
+    embedding_stored = !(header[12] & 1);
+    if (first_stored < 0 || last_stored > cfg.layers || last_stored <= first_stored) return false;
+
+    emb = embedding_stored ? r.matrix(cfg.vocab, d) : r.absent(cfg.vocab, d);
     for (int i = 0; i < cfg.layers; i++) {
         Layer& l = layer[i];
+        if (i < first_stored || i >= last_stored) {
+            l.wq = r.absent(d, d);
+            l.wk = r.absent(kv, d);
+            l.wv = r.absent(kv, d);
+            l.wo = r.absent(d, d);
+            l.w1 = r.absent(cfg.hidden, d);
+            l.w2 = r.absent(d, cfg.hidden);
+            l.w3 = r.absent(cfg.hidden, d);
+            continue;
+        }
         l.wq = r.matrix(d, d);
         l.wk = r.matrix(kv, d);
         l.wv = r.matrix(kv, d);
@@ -268,6 +295,7 @@ bool Engine::load(const uint8_t* blob, size_t size, Alloc alloc, ParallelFor par
 
     // Per-row scales are small and read on every pass: keep them in working memory.
     auto keep = [&](Matrix& m) {
+        if (!m.scale) return true;  // not stored in this file
         float* copy = floats(m.rows);
         if (!copy) return false;
         memcpy(copy, m.scale, m.rows * sizeof(float));
@@ -282,7 +310,7 @@ bool Engine::load(const uint8_t* blob, size_t size, Alloc alloc, ParallelFor par
     }
 
     for (int f = 0; f < head / 2; f++) {
-        const double freq = 1.0 / pow(10000.0, (double)(2 * f) / head);
+        const double freq = 1.0 / pow(rope_theta, (double)(2 * f) / head);
         for (int pos = 0; pos < cfg.seq; pos++) {
             rope_cos[pos * (head / 2) + f] = (float)cos(pos * freq);
             rope_sin[pos * (head / 2) + f] = (float)sin(pos * freq);
@@ -298,6 +326,7 @@ const float* Engine::forward(int token, int pos) {
 }
 
 void Engine::embed(int token) {
+    if (!embedding_stored) return;
     const int d = cfg.dim;
     const bool quick = emb.fast && token >= emb.fast_first && token < emb.fast_first + emb.fast_rows;
     const int8_t* row = quick ? emb.fast + (size_t)(token - emb.fast_first) * emb.stride
@@ -351,6 +380,7 @@ void Engine::run_layers(int first, int last, int pos) {
 const float* Engine::head() { return head(0, cfg.vocab); }
 
 const float* Engine::head(int first, int last) {
+    if (!embedding_stored) return logits;
     const int d = cfg.dim;
     rms_norm(normed, x, final_norm, d);
     quantise(normed, d);

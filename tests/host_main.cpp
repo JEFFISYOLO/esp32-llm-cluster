@@ -44,7 +44,8 @@ int main(int argc, char** argv) {
     {
         static tinylm::Engine front, back;
         if (!front.load(blob, size, aligned) || !back.load(blob, size, aligned)) return 1;
-        const int steps = CASE_LEN[0] < 25 ? CASE_LEN[0] : 25;
+        const int limit = c.dim >= 384 ? 4 : 25;  // larger models take longer
+        const int steps = CASE_LEN[0] < limit ? CASE_LEN[0] : limit;
         const int rows[] = {0, 1, c.vocab / 3, c.vocab};
         int configurations = 0;
         for (int split = 0; split <= c.layers; split++) {

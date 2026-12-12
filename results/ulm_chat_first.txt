@@ -1,0 +1,19 @@
+Waiting for the boards...
+  board: ESP-ROM:esp32s3-20210327
+  board: Build:Mar 27 2021
+  board: rst:0x15 (USB_UART_CHIP_RESET),boot:0x8 (SPI_FAST_FLASH_BOOT)
+  board: Saved PC:0x42080906
+  board: SPIWP:0xee
+  board: mode:DIO, clock div:1
+  board: load:0x3fce3808,len:0x4bc
+  board: load:0x403c9700,len:0xbd8
+  board: load:0x403cc700,len:0x2a0c
+  board: entry 0x403c98d0
+  board: E (160) esp_core_dump_flash: No core dump partition found!
+  board: E (160) esp_core_dump_flash: No core dump partition found!
+Boards ready (layers_here=3,layers_there=5,vocab=12288,seq=512,psram_here=7277824/14745600,psram_there=6803200/14090240)
+
+you> bot> The capital of France is Paris.
+[8 tokens, 1.197 tokens/s after 16.61 s reading 28 prompt tokens, 0 resends, 22 s in all]
+
+you> 

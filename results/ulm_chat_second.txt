@@ -1,0 +1,10 @@
+Waiting for the boards...
+Boards ready (layers_here=3,layers_there=5,vocab=12288,seq=512,psram_here=7277824/14745600,psram_there=6803200/14090240)
+
+you> bot> Photosynthesis is the process by which plants, algae, and some bacteria convert light energy into chemical energy, which is used to make food. It's a fundamental process in the production of oxygen, which is
+[45 tokens, 1.179 tokens/s after 16.60 s reading 28 prompt tokens, 0 resends, 54 s in all]
+
+you> bot> Photosynthesis is a fundamental process in the production of oxygen, which is the primary source of energy for plants. It's the process by which plants, algae, and some bacteria convert light energy into chemical energy
+[45 tokens, 1.111 tokens/s after 11.63 s reading 18 prompt tokens, 0 resends, 51 s in all]
+
+you> 

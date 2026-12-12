@@ -159,6 +159,8 @@ cd ../..
 
 ### Web chat
 
+![The web chat page, showing it connected to the two boards](docs/web-chat.png)
+
 A chat page that works on a laptop or phone. The browser tokenizes the text itself; a small
 Python server only passes token numbers to the board over USB and streams the answer back.
 The boards read the system prompt once and keep it, so a first question starts about 6 s sooner

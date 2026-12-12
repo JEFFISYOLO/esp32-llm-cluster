@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 downloads/
 build/
+web/tokenizer.json

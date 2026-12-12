@@ -10,7 +10,9 @@
 // PC commands (one line each, over USB serial):
 //   STATUS                                repeat the READY line
 //   CHK <ids...>                          predict after every token: C,<top>,<score> lines, CEND
-//   NEW                                   start a new conversation (position 0)
+//   PRE <ids...>                          read the system prompt once; NEW returns to just after it
+//   NEW                                   start a new conversation
+//   a '!' byte while generating            stop early
 //   GEN <steps> <nstop> <stop...> <ids...> feed the tokens, then generate up to <steps> tokens,
 //                                          stopping at any stop token
 // Replies: T,<token>,<microseconds>  per generated token, then
@@ -263,6 +265,7 @@ static uint8_t peer[6];
 static bool found = false, configured = false;
 static uint32_t session, next_id;
 static int position = 0;  // next position in the conversation
+static int prefix_len = 0;  // positions holding the fixed system prompt (kept between conversations)
 static char ready_line[200];
 static float last_logit;  // score of the token returned by the latest step()
 
@@ -413,6 +416,7 @@ static void generate(int steps, const int* stops, int nstops, const int* prompt,
             made++;
             bool stop = false;
             for (int s = 0; s < nstops; s++) stop |= token == stops[s];
+            while (Serial.available()) stop |= Serial.read() == '!';  // the PC asked us to stop
             if (stop || made >= steps || position + 1 >= c.seq) break;
             const int next = step(token, position, true);
             if (next < 0) goto lost;
@@ -428,6 +432,7 @@ static void generate(int steps, const int* stops, int nstops, const int* prompt,
     return;
 lost:
     found = configured = false;
+    prefix_len = 0;
     Serial.println("FAIL,lost the worker board");
 }
 
@@ -464,6 +469,7 @@ void loop() {
                 continue;
             }
             position = 0;
+            prefix_len = 0;  // CHK overwrites the kept system prompt: send PRE again afterwards
             for (int i = 0; i < count; i++, position++) {
                 const int top = step(ids[i], position, true);
                 if (top < 0) { found = configured = false; Serial.println("FAIL,lost the worker board"); break; }
@@ -473,9 +479,26 @@ void loop() {
             position = 0;
             continue;
         }
-        if (!strncmp(line, "NEW", 3)) {
-            position = 0;
+        if (!strncmp(line, "NEW", 3)) {  // new conversation: back to just after the system prompt
+            position = prefix_len;
             Serial.println("OK");
+            continue;
+        }
+        if (!strncmp(line, "PRE", 3)) {  // PRE <ids...>: read the system prompt once and keep it
+            static int ids[128];
+            int count = 0, value, n;
+            const char* rest = line + 3;
+            while (count < 128 && sscanf(rest, "%d%n", &value, &n) == 1) { ids[count++] = value; rest += n; }
+            if (!configured || count == 0) {
+                Serial.println("FAIL,not ready or bad input");
+                continue;
+            }
+            position = prefix_len = 0;
+            bool ok = true;
+            for (int i = 0; i < count && ok; i++, position++) ok = step(ids[i], position, false) >= 0;
+            if (!ok) { found = configured = false; Serial.println("FAIL,lost the worker board"); continue; }
+            prefix_len = position;
+            Serial.printf("OK,prefix=%d\n", prefix_len);
             continue;
         }
         static int prompt[512];

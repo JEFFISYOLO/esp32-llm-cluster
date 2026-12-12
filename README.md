@@ -6,6 +6,8 @@ dividing both the layers and the rows of the output projection.
 It also runs a **28-million-parameter chat model** ([uLM-28M](https://huggingface.co/Sensente/uLM-28M))
 across the two boards, with no cloud: see [Chat with uLM-28M](#chat-with-ulm-28m).
 
+![Architecture: uLM-28M split across two ESP32-S3 boards. A browser sends token numbers over USB to board A, which embeds the token and runs layers 1-3, sends a 2 KB vector over ESP-NOW to board B, which runs layers 4-8 and returns a 2 KB vector; board A then scores all 12,288 tokens and streams the best one back.](docs/architecture.png)
+
 **Slides:** [Split_TinyML_Inference.pdf](slides/Split_TinyML_Inference.pdf)
 
 ## Main result
@@ -43,7 +45,9 @@ A model that fits easily on one board (`stories260K`) ran **8-11% slower** when 
 | `firmware/split/` | Two-board pipeline, protocol and demo firmware |
 | `firmware/engine/` | Single-board engine check |
 | `firmware/membench/`, `firmware/linkbench/` | Memory and ESP-NOW benchmarks |
-| `python/` | NumPy reference, model export, analysis and demo |
+| `python/` | NumPy reference, model export, analysis, chat and demo |
+| `web/` | Browser chat page and its tokenizer (JavaScript) |
+| `docs/` | Architecture diagram (`architecture.svg`, `architecture.png`) |
 | `tests/` | PC tests |
 | `results/` | Logs behind the reported numbers |
 | `report/` | Paper source and literature notes |
@@ -152,6 +156,23 @@ cd ../..
 
 .venv/bin/python -I python/chat.py $A      # /new, /len N, /quit
 ```
+
+### Web chat
+
+A chat page that works on a laptop or phone. The browser tokenizes the text itself; a small
+Python server only passes token numbers to the board over USB and streams the answer back.
+The boards read the system prompt once and keep it, so a first question starts about 6 s sooner
+(a 17-token prompt took 10 s to read). There are a Stop button, a reply-length setting and
+suggested questions.
+
+```sh
+.venv/bin/python -I python/export_tokenizer.py downloads/ulm-28m/tokenizer.json web/tokenizer.json
+.venv/bin/python -I python/webchat.py $A      # then open http://localhost:8000
+```
+
+Use `--host 0.0.0.0` to open it from a phone on the same network; anyone on that network could
+then use the boards. The tokenizer in `web/tokenizer.js` matched the Hugging Face tokenizer on
+632 of 632 test strings (`node web/test_tokenizer.js`, cases from `tests/make_tokenizer_cases.py`).
 
 Tests: `tests/run_tests_hf.sh downloads/ulm-28m ulm28m .venv/bin/python` compares the C++ engine
 with an independent NumPy implementation and checks that each board's partial file gives

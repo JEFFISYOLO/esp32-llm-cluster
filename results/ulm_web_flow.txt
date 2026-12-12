@@ -1,0 +1,14 @@
+
+Q: What is the capital of France?
+A: The capital of France is Paris.
+   [8 tokens, 1.198 tokens/s, prompt 17 tokens in 10.22 s, 16 s total, 0 resends]
+
+Q: And what is the capital of Italy?
+A: The capital of Italy is Rome.
+   [8 tokens, 1.173 tokens/s, prompt 21 tokens in 12.93 s, 19 s total, 0 resends]
+
+--- stop button: asking for 120 tokens, pressing stop after 12 s
+
+Q: Tell me about the ocean.
+A: The
+   [1 tokens, 0.000 tokens/s, prompt 19 tokens in 12.10 s, 12 s total, 0 resends]

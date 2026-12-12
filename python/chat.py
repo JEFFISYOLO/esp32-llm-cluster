@@ -54,7 +54,15 @@ def main():
         return tok.encode(text, add_special_tokens=False).ids
 
     first, pending, length = True, None, args.length
-    link.write(b"NEW\n")
+    # the boards read the system prompt once and keep it, so a conversation starts faster
+    link.write(f"PRE {' '.join(map(str, encode(f'<|im_start|>system{chr(10)}{SYSTEM}<|im_end|>{chr(10)}')))}\n".encode())
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        line = link.readline().decode(errors="replace").strip()
+        if line.startswith("OK"):
+            break
+        if line.startswith("FAIL"):
+            sys.exit("Board error: " + line)
     while True:
         try:
             message = input("you> ").strip()
@@ -73,8 +81,7 @@ def main():
         if not message:
             continue
         if first:
-            ids = encode(f"<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n{message}"
-                         "<|im_end|>\n<|im_start|>assistant\n")
+            ids = encode(f"<|im_start|>user\n{message}<|im_end|>\n<|im_start|>assistant\n")
         else:
             # the board does not feed back the last token it produced: send it first
             ids = [pending] + ([] if pending == end_id else [end_id]) + encode(
